@@ -1,6 +1,6 @@
 use crate::{SingleMeasurement, Vec3};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum TrilaterationSolution {
     None,
     One(Vec3),
@@ -47,5 +47,86 @@ pub fn trilaterate(
         TrilaterationSolution::One(solution)
     } else {
         TrilaterationSolution::Two(solution_1, solution_2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_two_solutions() {
+        let a = SingleMeasurement {
+            distance: 6.,
+            position: Vec3 {
+                x: 0.,
+                y: 0.,
+                z: 0.,
+            },
+        };
+        let b = SingleMeasurement {
+            distance: 5.,
+            position: Vec3 {
+                x: 10.,
+                y: 0.,
+                z: 0.,
+            },
+        };
+        let c = SingleMeasurement {
+            distance: 3.,
+            position: Vec3 {
+                x: 6.,
+                y: 3.,
+                z: 0.,
+            },
+        };
+        let result = trilaterate(a, b, c);
+
+        assert_eq!(
+            result,
+            TrilaterationSolution::Two(
+                Vec3 {
+                    x: 5.550000000000001,
+                    y: 0.8999999999999986,
+                    z: 2.0946360065653398
+                },
+                Vec3 {
+                    x: 5.550000000000001,
+                    y: 0.8999999999999986,
+                    z: -2.0946360065653398
+                }
+            )
+        )
+    }
+
+    #[test]
+    fn test_no_solution() {
+        let a = SingleMeasurement {
+            distance: 6.,
+            position: Vec3 {
+                x: 0.,
+                y: 0.,
+                z: 0.,
+            },
+        };
+        let b = SingleMeasurement {
+            distance: 5.,
+            position: Vec3 {
+                x: 10.,
+                y: 0.,
+                z: 50.,
+            },
+        };
+        let c = SingleMeasurement {
+            distance: 3.,
+            position: Vec3 {
+                x: 6.,
+                y: 3.,
+                z: 0.,
+            },
+        };
+        let result = trilaterate(a, b, c);
+
+        assert_eq!(result, TrilaterationSolution::None)
     }
 }

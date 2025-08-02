@@ -23,7 +23,7 @@ fn main() -> eframe::Result {
     )
 }
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 struct Vec3 {
     pub x: f64,
     pub y: f64,
