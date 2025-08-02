@@ -59,8 +59,8 @@ impl eframe::App for VintageTrilaterationState {
             ui.add_space(16.);
             ui.columns_const(|[column_1, column_2, column_3, column_4]| {
                 measurement_colum(column_1, "Left", &mut self.first_measurement);
-                measurement_colum(column_2, "Right", &mut self.second_measurement);
-                measurement_colum(column_3, "Self", &mut self.third_measurement);
+                measurement_colum(column_2, "Self", &mut self.second_measurement);
+                measurement_colum(column_3, "Right", &mut self.third_measurement);
                 result_column(column_4, self);
             });
         });
