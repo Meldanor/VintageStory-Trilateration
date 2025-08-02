@@ -1,10 +1,15 @@
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
+    ops::{Add, Div, Mul, Sub},
     rc::Rc,
 };
 
+mod distance;
+
 use eframe::egui::{self, RichText, Ui};
+
+use crate::distance::TrilaterationSolution;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -18,25 +23,132 @@ fn main() -> eframe::Result {
     )
 }
 
-#[derive(Default)]
+#[derive(Debug, Default, Clone, Copy)]
 struct Vec3 {
-    x: i64,
-    y: i64,
-    z: i64,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+impl Add<Vec3> for Vec3 {
+    type Output = Vec3;
+
+    fn add(self, rhs: Vec3) -> Self::Output {
+        Vec3 {
+            x: self.x + rhs.x,
+            y: self.y + rhs.y,
+            z: self.z + rhs.z,
+        }
+    }
+}
+
+impl Sub<Self> for Vec3 {
+    type Output = Vec3;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        Vec3 {
+            x: self.x - rhs.x,
+            y: self.y - rhs.y,
+            z: self.z - rhs.z,
+        }
+    }
+}
+
+impl Mul<f64> for Vec3 {
+    type Output = Vec3;
+
+    fn mul(self, rhs: f64) -> Self::Output {
+        Vec3 {
+            x: self.x * rhs,
+            y: self.y * rhs,
+            z: self.z * rhs,
+        }
+    }
+}
+
+impl Mul<Self> for Vec3 {
+    type Output = f64;
+
+    fn mul(self, rhs: Self) -> Self::Output {
+        self.x * rhs.x + self.y * rhs.y + self.z * rhs.z
+    }
+}
+
+impl Div<f64> for Vec3 {
+    type Output = Vec3;
+
+    fn div(self, rhs: f64) -> Self::Output {
+        Vec3 {
+            x: self.x / rhs,
+            y: self.y / rhs,
+            z: self.z / rhs,
+        }
+    }
+}
+
+impl Vec3 {
+    fn norm(self) -> f64 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+
+    fn cross_product(self, rhs: Vec3) -> Self {
+        Vec3 {
+            x: self.y * rhs.z - self.z * rhs.y,
+            y: self.z * rhs.x - self.x * rhs.z,
+            z: self.x * rhs.y - self.y * rhs.x,
+        }
+    }
+
+    fn distance(self, target: Vec3) -> f64 {
+        return ((self.x - target.x).powi(2)
+            + (self.y - target.y).powi(2)
+            + (self.z - target.z).powi(2))
+        .sqrt();
+    }
+
+    fn to_string(&self) -> String {
+        let x = Vec3::round_to_half_digit(self.x);
+        let y = Vec3::round_to_half_digit(self.y);
+        let z = Vec3::round_to_half_digit(self.z);
+        format!("X: {:.1} Y: {:.1} Z: {:.1}", x, y, z)
+    }
+
+    fn round_to_half_digit(val: f64) -> f64 {
+        ((val * 2.).round()) / 2.
+    }
+}
+
+#[derive(Debug, Clone)]
+struct SingleMeasurement {
+    position: Vec3,
+    distance: f64,
 }
 
 #[derive(Default)]
-struct Measurement {
+struct Measurements {
     position: Vec3,
     distances: BTreeMap<String, i64>,
+}
+
+impl Measurements {
+    pub fn single(&self, node_name: &String) -> Option<SingleMeasurement> {
+        return self
+            .distances
+            .get(node_name)
+            .filter(|distance| **distance != -1)
+            .map(|distance| SingleMeasurement {
+                distance: *distance as f64,
+                position: self.position.clone(),
+            });
+    }
 }
 
 struct VintageTrilaterationState {
     new_node_name: String,
     node_types: Rc<RefCell<BTreeSet<String>>>,
-    first_measurement: Measurement,
-    second_measurement: Measurement,
-    third_measurement: Measurement,
+    first_measurement: Measurements,
+    second_measurement: Measurements,
+    third_measurement: Measurements,
 }
 
 impl Default for VintageTrilaterationState {
@@ -44,9 +156,9 @@ impl Default for VintageTrilaterationState {
         Self {
             new_node_name: String::default(),
             node_types: Rc::new(RefCell::new(BTreeSet::default())),
-            first_measurement: Measurement::default(),
-            second_measurement: Measurement::default(),
-            third_measurement: Measurement::default(),
+            first_measurement: Measurements::default(),
+            second_measurement: Measurements::default(),
+            third_measurement: Measurements::default(),
         }
     }
 }
@@ -67,7 +179,7 @@ impl eframe::App for VintageTrilaterationState {
     }
 }
 
-fn measurement_colum(ui: &mut Ui, title: &str, measurement: &mut Measurement) {
+fn measurement_colum(ui: &mut Ui, title: &str, measurement: &mut Measurements) {
     ui.vertical(|ui| {
         ui.label(RichText::new(title).underline().size(24.));
         ui.add_space(8.);
@@ -129,8 +241,39 @@ fn result_column(ui: &mut Ui, state: &mut VintageTrilaterationState) {
                 let mut b = Vec::new();
                 for ele in state.node_types.borrow().iter() {
                     ui.label(ele.clone());
-                    // TODO: Calculate the directions and display them here
-                    ui.label(RichText::new(format!("{} {} {}", 1, 1, 1)));
+                    let first_measurement = state.first_measurement.single(ele);
+                    let second_measurement = state.second_measurement.single(ele);
+                    let third_measurement = state.third_measurement.single(ele);
+                    let label;
+                    if first_measurement.is_none()
+                        || second_measurement.is_none()
+                        || third_measurement.is_none()
+                    {
+                        label = RichText::new("Measurement missing");
+                    } else {
+                        let first_measurement = first_measurement.unwrap();
+                        let second_measurement = second_measurement.unwrap();
+                        let third_measurement = third_measurement.unwrap();
+                        match distance::trilaterate(
+                            first_measurement,
+                            second_measurement,
+                            third_measurement,
+                        ) {
+                            TrilaterationSolution::None => label = RichText::new("No solution"),
+                            TrilaterationSolution::One(solution) => {
+                                label = RichText::new(solution.to_string())
+                            }
+                            TrilaterationSolution::Two(solution_1, solution_2) => {
+                                label = RichText::new(format!(
+                                    "{}\n{}",
+                                    solution_1.to_string(),
+                                    solution_2.to_string()
+                                ))
+                            }
+                        }
+                    }
+
+                    ui.label(label);
                     if ui.button("-").clicked() {
                         b.push(ele.clone());
                     }
